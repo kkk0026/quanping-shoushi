@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         全屏手势（双指双击 · 可拖动小圆点）
 // @namespace    local.fullscreen.gesture
-// @version      1.1.4
+// @version      1.1.5
 // @description  双指双击切换网页全屏；半透明可拖动小圆点；可选白名单模式（默认关闭，关闭时全站可用）
 // @author       local
 // @match        *://*/*
@@ -29,6 +29,7 @@
                         example.com/chat     （仅该路径前缀）
        dot            是否显示小圆点（半透明、可拖动）
        dotOpacity     小圆点透明度 0.1 ~ 0.9
+       dotSize        小圆点直径 36 ~ 96（默认 56）
        dotPos         小圆点位置（拖动后自动记住）
        ========================================================= */
 
@@ -37,6 +38,7 @@
         whitelist: [],
         dot: true,
         dotOpacity: 0.55,
+        dotSize: 56,
         dotPos: null,
         cfgVer: 2
     };
@@ -64,6 +66,7 @@
             out[k] = (obj[k] === undefined) ? DEFAULTS[k] : obj[k];
         }
         if (!Array.isArray(out.whitelist)) out.whitelist = [];
+        out.dotSize = Math.min(96, Math.max(36, Number(out.dotSize) || 56));
         // 旧版本（1.0.0）默认圆点透明度 0.35 太淡，升级时自动调亮一次
         if (Number(obj.cfgVer || 1) < 2) {
             out.dotOpacity = DEFAULTS.dotOpacity;
@@ -328,7 +331,15 @@
             '.btns{display:flex;gap:8px;margin-top:14px;}',
             '.btn{flex:1;padding:10px;border-radius:10px;border:1px solid #ccd6e0;background:#f2f6fa;color:#33414f;',
             'font-size:14px;cursor:pointer;}',
-            '.btn.primary{background:#819DC5;border-color:#819DC5;color:#fff;}'
+            '.btn.primary{background:#819DC5;border-color:#819DC5;color:#fff;}',
+            '.preview{position:relative;height:104px;border-radius:10px;background:linear-gradient(135deg,#e8f0f9,#c3d5ea 55%,#8fa3bb);',
+            'display:flex;align-items:center;justify-content:center;margin:6px 0 2px;overflow:hidden;}',
+            '.pdot{display:flex;align-items:center;justify-content:center;border-radius:50%;background:rgba(28,32,40,.55);',
+            'border:2px solid rgba(255,255,255,.8);color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.32),0 0 0 2px rgba(129,157,197,.35);}',
+            '.pdot svg{display:block;}',
+            '.poff{position:absolute;color:#33414f;font-size:13px;background:rgba(255,255,255,.78);padding:4px 10px;border-radius:8px;display:none;}',
+            '.preview.disabled .pdot{display:none;}',
+            '.preview.disabled .poff{display:block;}'
         ].join('');
         shadow.appendChild(style);
 
@@ -368,13 +379,17 @@
             '<div class="card">',
             '<h3>全屏手势设置<small class="ver" data-f="ver"></small></h3>',
             '<div class="hint" data-f="status"></div>',
+            '<div class="row"><label>显示小圆点</label><input type="checkbox" data-f="dot"></div>',
+            '<div class="row"><label>圆点透明度</label><input type="range" min="10" max="90" step="5" data-f="alpha"></div>',
+            '<div class="row"><label>圆点大小</label><input type="range" min="36" max="96" step="2" data-f="size"></div>',
+            '<div class="preview" data-f="preview"><div class="pdot" data-f="pdot">' + ICON_EXPAND + '</div>',
+            '<span class="poff">小圆点已关闭</span></div>',
+            '<div class="hint">上方为预览：拖动透明度 / 大小滑块可实时看效果，点「保存」后生效。</div>',
+            '<div class="btns"><button class="btn" data-act="resetpos">重置圆点位置</button></div>',
             '<div class="row"><label>白名单模式</label><input type="checkbox" data-f="mode"></div>',
             '<div class="hint">开启后：只有下面名单里的网址才能双指双击全屏；关闭时全站都能用。</div>',
             '<textarea data-f="list" placeholder="example.com&#10;*.example.com&#10;example.com/chat"></textarea>',
             '<div class="hint">一行一条：<br>example.com → 该域名及子域名<br>*.example.com → 仅子域名<br>example.com/chat → 只对该路径前缀生效</div>',
-            '<div class="row"><label>显示小圆点</label><input type="checkbox" data-f="dot"></div>',
-            '<div class="row"><label>圆点透明度</label><input type="range" min="10" max="90" step="5" data-f="alpha"></div>',
-            '<div class="btns"><button class="btn" data-act="resetpos">重置圆点位置</button></div>',
             '<div class="btns"><button class="btn" data-act="close">关闭</button><button class="btn primary" data-act="save">保存</button></div>',
             '</div>'
         ].join('');
@@ -400,20 +415,46 @@
             var modeEl = dlg.querySelector('[data-f="mode"]');
             var dotEl = dlg.querySelector('[data-f="dot"]');
             var alphaEl = dlg.querySelector('[data-f="alpha"]');
+            var sizeEl = dlg.querySelector('[data-f="size"]');
             var listEl = dlg.querySelector('[data-f="list"]');
             cfg.whitelistMode = !!modeEl.checked;
             cfg.dot = !!dotEl.checked;
             cfg.dotOpacity = Math.min(0.9, Math.max(0.1, Number(alphaEl.value) / 100));
+            cfg.dotSize = Math.min(96, Math.max(36, Number(sizeEl.value) || 56));
             cfg.whitelist = listEl.value.split('\n').map(normalizeEntry).filter(Boolean);
             saveConfig();
             applyConfig();
             closePanel();
             toast('设置已保存');
         });
+        ['dot', 'alpha', 'size'].forEach(function (f) {
+            dlg.querySelector('[data-f="' + f + '"]').addEventListener('input', function () {
+                updatePreview(dlg);
+            });
+        });
         return dlg;
     }
 
-    var SCRIPT_VERSION = '1.1.4';
+    function updatePreview(dlg) {
+        var wrap = dlg.querySelector('[data-f="preview"]');
+        var pd = dlg.querySelector('[data-f="pdot"]');
+        if (!wrap || !pd) return;
+        var dotOn = !!dlg.querySelector('[data-f="dot"]').checked;
+        var alpha = Math.min(0.9, Math.max(0.1, Number(dlg.querySelector('[data-f="alpha"]').value) / 100));
+        var size = Math.min(96, Math.max(36, Number(dlg.querySelector('[data-f="size"]').value) || 56));
+        wrap.classList.toggle('disabled', !dotOn);
+        pd.style.width = size + 'px';
+        pd.style.height = size + 'px';
+        pd.style.opacity = String(alpha);
+        var svg = pd.querySelector('svg');
+        if (svg) {
+            var ic = Math.round(size * 0.5);
+            svg.style.width = ic + 'px';
+            svg.style.height = ic + 'px';
+        }
+    }
+
+    var SCRIPT_VERSION = '1.1.5';
 
     function fillStatus(dlg) {
         var verEl = dlg.querySelector('[data-f="ver"]');
@@ -421,7 +462,7 @@
         var st = dlg.querySelector('[data-f="status"]');
         if (!st) return;
         var pos = cfg.dotPos ? ('自定义(' + cfg.dotPos.x + ',' + cfg.dotPos.y + ')') : '默认右下角';
-        var dotState = cfg.dot ? ('显示中 · ' + pos) : '已关闭';
+        var dotState = cfg.dot ? ('显示中 · ' + cfg.dotSize + 'px · ' + pos) : '已关闭';
         var gesture = gestureEnabled ? '可用' : '不可用（白名单模式且本站不在名单）';
         st.textContent = '圆点：' + dotState + ' ｜ 双指手势：' + gesture + ' ｜ 顶层弹层：' + (popoverSupported ? '支持' : '不支持');
     }
@@ -432,8 +473,10 @@
         dlg.querySelector('[data-f="mode"]').checked = !!cfg.whitelistMode;
         dlg.querySelector('[data-f="dot"]').checked = !!cfg.dot;
         dlg.querySelector('[data-f="alpha"]').value = String(Math.round(cfg.dotOpacity * 100));
+        dlg.querySelector('[data-f="size"]').value = String(cfg.dotSize);
         dlg.querySelector('[data-f="list"]').value = cfg.whitelist.join('\n');
         fillStatus(dlg);
+        updatePreview(dlg);
         if (typeof dlg.showModal === 'function') {
             if (!dlg.open) {
                 try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); }
@@ -503,6 +546,15 @@
         dot.classList.toggle('on', on);
         dot.classList.toggle('off', !gestureEnabled);
         dot.style.opacity = String(cfg.dotOpacity);
+        var size = Math.min(96, Math.max(36, Number(cfg.dotSize) || 56));
+        dot.style.width = size + 'px';
+        dot.style.height = size + 'px';
+        var svg = dot.querySelector('svg');
+        if (svg) {
+            var ic = Math.round(size * 0.5);
+            svg.style.width = ic + 'px';
+            svg.style.height = ic + 'px';
+        }
     }
 
     /* ---------------- 小圆点：拖动 / 点击 / 长按 ---------------- */
@@ -546,7 +598,7 @@
             }
             if (!moved) return;
             e.preventDefault();
-            var size = dot.offsetWidth || 56;
+            var size = dot.offsetWidth || cfg.dotSize || 56;
             var left = Math.min(Math.max(0, originLeft + dx), window.innerWidth - size);
             var top = Math.min(Math.max(0, originTop + dy), window.innerHeight - size);
             dot.style.left = left + 'px';

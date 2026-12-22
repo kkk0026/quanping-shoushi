@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         全屏手势（双指双击 · 可拖动小圆点）
 // @namespace    local.fullscreen.gesture
-// @version      1.1.3
+// @version      1.1.4
 // @description  双指双击切换网页全屏；半透明可拖动小圆点；可选白名单模式（默认关闭，关闭时全站可用）
 // @author       local
 // @match        *://*/*
@@ -11,8 +11,8 @@
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
 // @homepageURL  https://github.com/kkk0026/quanping-shoushi
-// @updateURL    https://cdn.jsdelivr.net/gh/kkk0026/quanping-shoushi@main/quanping-shoushi.user.js
-// @downloadURL  https://cdn.jsdelivr.net/gh/kkk0026/quanping-shoushi@main/quanping-shoushi.user.js
+// @updateURL    https://raw.githubusercontent.com/kkk0026/quanping-shoushi/main/quanping-shoushi.user.js
+// @downloadURL  https://raw.githubusercontent.com/kkk0026/quanping-shoushi/main/quanping-shoushi.user.js
 // ==/UserScript==
 
 (function () {
@@ -413,7 +413,7 @@
         return dlg;
     }
 
-    var SCRIPT_VERSION = '1.1.3';
+    var SCRIPT_VERSION = '1.1.4';
 
     function fillStatus(dlg) {
         var verEl = dlg.querySelector('[data-f="ver"]');

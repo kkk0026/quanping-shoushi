@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         全屏手势（双指双击 · 可拖动小圆点）
 // @namespace    local.fullscreen.gesture
-// @version      1.1.1
+// @version      1.1.2
 // @description  双指双击切换网页全屏；半透明可拖动小圆点；可选白名单模式（默认关闭，关闭时全站可用）
 // @author       local
 // @match        *://*/*
@@ -283,15 +283,19 @@
         if (!document.documentElement) return false;
         host = document.createElement('div');
         host.id = 'fsg-host';
+        // 注意：SillyTavern 给 html 加了 -webkit-transform/-webkit-perspective，
+        // 这会让 fixed 元素的定位基准从「视口」变成「html 盒子」（高度可能为 0）。
+        // 所以宿主自己用视口单位撑满屏幕，圆点/提示条在宿主内用 absolute 定位。
         host.style.cssText =
             'all:initial;position:fixed !important;left:0 !important;top:0 !important;' +
-            'width:0 !important;height:0 !important;z-index:2147483647 !important;';
+            'width:100vw !important;height:100vh !important;height:100dvh !important;' +
+            'pointer-events:none !important;z-index:2147483647 !important;';
         shadow = host.attachShadow({ mode: 'open' });
         var style = document.createElement('style');
         style.textContent = [
             ':host{all:initial}',
             '*{box-sizing:border-box;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;}',
-            '.dot{position:fixed;width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;',
+            '.dot{position:absolute;pointer-events:auto;width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;',
             'background:rgba(28,32,40,.55);border:2px solid rgba(255,255,255,.8);backdrop-filter:blur(3px);',
             '-webkit-backdrop-filter:blur(3px);color:#fff;touch-action:none;cursor:pointer;',
             'box-shadow:0 2px 10px rgba(0,0,0,.32),0 0 0 2px rgba(129,157,197,.35);transition:background .15s,transform .12s;user-select:none;}',
@@ -299,11 +303,11 @@
             '.dot.on{background:rgba(28,32,40,.72);}',
             '.dot.off{background:rgba(28,32,40,.3);}',
             '.dot.dragging{transform:scale(1.06);}',
-            '.toast{position:fixed;bottom:14%;left:50%;transform:translateX(-50%);max-width:78vw;',
+            '.toast{position:absolute;bottom:14%;left:50%;transform:translateX(-50%);max-width:78vw;',
             'background:rgba(20,20,24,.82);color:#fff;font-size:13px;line-height:1.4;padding:8px 14px;border-radius:10px;',
             'text-align:center;pointer-events:none;opacity:0;transition:opacity .2s;}',
             '.toast.show{opacity:1;}',
-            '.fsg-dialog{position:fixed;inset:0;margin:auto;padding:0;border:none;background:transparent;',
+            '.fsg-dialog{position:fixed;inset:0;margin:auto;padding:0;border:none;background:transparent;pointer-events:auto;',
             'width:calc(100% - 32px);max-width:360px;max-height:82vh;overflow:visible;color:#222;font-size:14px;}',
             '.fsg-dialog::backdrop{background:rgba(0,0,0,.45);}',
             '.fsg-dialog .card{width:100%;max-height:82vh;overflow:auto;background:#fff;color:#222;border-radius:14px;',

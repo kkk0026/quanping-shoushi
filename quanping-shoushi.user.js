@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         全屏手势（双指双击 · 可拖动小圆点）
 // @namespace    local.fullscreen.gesture
-// @version      1.1.2
+// @version      1.1.3
 // @description  双指双击切换网页全屏；半透明可拖动小圆点；可选白名单模式（默认关闭，关闭时全站可用）
 // @author       local
 // @match        *://*/*
@@ -295,18 +295,23 @@
         style.textContent = [
             ':host{all:initial}',
             '*{box-sizing:border-box;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;}',
-            '.dot{position:absolute;pointer-events:auto;width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;',
+            '.dot{position:absolute;left:auto;top:auto;margin:0;padding:0;overflow:visible;pointer-events:auto;width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;',
             'background:rgba(28,32,40,.55);border:2px solid rgba(255,255,255,.8);backdrop-filter:blur(3px);',
             '-webkit-backdrop-filter:blur(3px);color:#fff;touch-action:none;cursor:pointer;',
             'box-shadow:0 2px 10px rgba(0,0,0,.32),0 0 0 2px rgba(129,157,197,.35);transition:background .15s,transform .12s;user-select:none;}',
+            '[popover].dot:not(:popover-open){display:none;}',
+            '.dot:popover-open{position:fixed;}',
             '.dot svg{width:28px;height:28px;display:block;}',
             '.dot.on{background:rgba(28,32,40,.72);}',
             '.dot.off{background:rgba(28,32,40,.3);}',
             '.dot.dragging{transform:scale(1.06);}',
-            '.toast{position:absolute;bottom:14%;left:50%;transform:translateX(-50%);max-width:78vw;',
+            '.toast{position:absolute;left:50%;bottom:14%;top:auto;right:auto;margin:0;border:none;overflow:visible;transform:translateX(-50%);max-width:78vw;',
             'background:rgba(20,20,24,.82);color:#fff;font-size:13px;line-height:1.4;padding:8px 14px;border-radius:10px;',
             'text-align:center;pointer-events:none;opacity:0;transition:opacity .2s;}',
+            '[popover].toast:not(:popover-open){display:none;}',
+            '.toast:popover-open{position:fixed;}',
             '.toast.show{opacity:1;}',
+            '.ver{font-weight:normal;font-size:12px;color:#7a8794;margin-left:6px;}',
             '.fsg-dialog{position:fixed;inset:0;margin:auto;padding:0;border:none;background:transparent;pointer-events:auto;',
             'width:calc(100% - 32px);max-width:360px;max-height:82vh;overflow:visible;color:#222;font-size:14px;}',
             '.fsg-dialog::backdrop{background:rgba(0,0,0,.45);}',
@@ -329,6 +334,7 @@
 
         dot = document.createElement('div');
         dot.className = 'dot';
+        dot.setAttribute('popover', 'manual');
         dot.innerHTML = ICON_EXPAND;
         if (cfg.dotPos) {
             dot.style.left = cfg.dotPos.x + 'px';
@@ -341,6 +347,7 @@
 
         toastEl = document.createElement('div');
         toastEl.className = 'toast';
+        toastEl.setAttribute('popover', 'manual');
         shadow.appendChild(toastEl);
 
         panel = buildPanel();
@@ -349,6 +356,7 @@
         bindDotEvents();
         document.documentElement.appendChild(host);
         refreshDotLook();
+        if (cfg.dot) showDot(); else hideDot();
         return true;
     }
 
@@ -358,13 +366,15 @@
         dlg.className = 'fsg-dialog';
         dlg.innerHTML = [
             '<div class="card">',
-            '<h3>全屏手势设置</h3>',
+            '<h3>全屏手势设置<small class="ver" data-f="ver"></small></h3>',
+            '<div class="hint" data-f="status"></div>',
             '<div class="row"><label>白名单模式</label><input type="checkbox" data-f="mode"></div>',
             '<div class="hint">开启后：只有下面名单里的网址才能双指双击全屏；关闭时全站都能用。</div>',
             '<textarea data-f="list" placeholder="example.com&#10;*.example.com&#10;example.com/chat"></textarea>',
             '<div class="hint">一行一条：<br>example.com → 该域名及子域名<br>*.example.com → 仅子域名<br>example.com/chat → 只对该路径前缀生效</div>',
             '<div class="row"><label>显示小圆点</label><input type="checkbox" data-f="dot"></div>',
             '<div class="row"><label>圆点透明度</label><input type="range" min="10" max="90" step="5" data-f="alpha"></div>',
+            '<div class="btns"><button class="btn" data-act="resetpos">重置圆点位置</button></div>',
             '<div class="btns"><button class="btn" data-act="close">关闭</button><button class="btn primary" data-act="save">保存</button></div>',
             '</div>'
         ].join('');
@@ -374,6 +384,18 @@
         dlg.addEventListener('close', function () { panelOpen = false; });
         dlg.addEventListener('cancel', function () { panelOpen = false; });
         dlg.querySelector('[data-act="close"]').addEventListener('click', closePanel);
+        dlg.querySelector('[data-act="resetpos"]').addEventListener('click', function () {
+            cfg.dotPos = null;
+            saveConfig();
+            if (dot) {
+                dot.style.left = '';
+                dot.style.top = '';
+                dot.style.right = '10px';
+                dot.style.bottom = '22%';
+            }
+            fillStatus(dlg);
+            toast('已重置小圆点到右下角');
+        });
         dlg.querySelector('[data-act="save"]').addEventListener('click', function () {
             var modeEl = dlg.querySelector('[data-f="mode"]');
             var dotEl = dlg.querySelector('[data-f="dot"]');
@@ -391,6 +413,19 @@
         return dlg;
     }
 
+    var SCRIPT_VERSION = '1.1.3';
+
+    function fillStatus(dlg) {
+        var verEl = dlg.querySelector('[data-f="ver"]');
+        if (verEl) verEl.textContent = 'v' + SCRIPT_VERSION;
+        var st = dlg.querySelector('[data-f="status"]');
+        if (!st) return;
+        var pos = cfg.dotPos ? ('自定义(' + cfg.dotPos.x + ',' + cfg.dotPos.y + ')') : '默认右下角';
+        var dotState = cfg.dot ? ('显示中 · ' + pos) : '已关闭';
+        var gesture = gestureEnabled ? '可用' : '不可用（白名单模式且本站不在名单）';
+        st.textContent = '圆点：' + dotState + ' ｜ 双指手势：' + gesture + ' ｜ 顶层弹层：' + (popoverSupported ? '支持' : '不支持');
+    }
+
     function openPanel() {
         if (!ensureHost()) return;
         var dlg = panel;
@@ -398,6 +433,7 @@
         dlg.querySelector('[data-f="dot"]').checked = !!cfg.dot;
         dlg.querySelector('[data-f="alpha"]').value = String(Math.round(cfg.dotOpacity * 100));
         dlg.querySelector('[data-f="list"]').value = cfg.whitelist.join('\n');
+        fillStatus(dlg);
         if (typeof dlg.showModal === 'function') {
             if (!dlg.open) {
                 try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); }
@@ -415,12 +451,49 @@
         panelOpen = false;
     }
 
+    var popoverSupported = (typeof HTMLElement !== 'undefined' &&
+        typeof HTMLElement.prototype.showPopover === 'function');
+
+    function showDot() {
+        if (!dot) return;
+        if (popoverSupported) {
+            try {
+                if (!dot.matches(':popover-open')) dot.showPopover();
+            } catch (e) { dot.style.display = 'flex'; }
+        } else {
+            dot.style.display = 'flex';
+        }
+    }
+
+    function hideDot() {
+        if (!dot) return;
+        if (popoverSupported) {
+            try {
+                if (dot.matches(':popover-open')) dot.hidePopover();
+            } catch (e) { /* 忽略 */ }
+        } else {
+            dot.style.display = 'none';
+        }
+    }
+
     function toast(msg) {
         if (!ensureHost() || !toastEl) return;
         toastEl.textContent = msg;
+        if (popoverSupported) {
+            try {
+                if (!toastEl.matches(':popover-open')) toastEl.showPopover();
+            } catch (e) { /* 忽略 */ }
+        }
         toastEl.classList.add('show');
         clearTimeout(toastTimer);
-        toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 1600);
+        toastTimer = setTimeout(function () {
+            toastEl.classList.remove('show');
+            if (popoverSupported) {
+                setTimeout(function () {
+                    try { if (toastEl.matches(':popover-open')) toastEl.hidePopover(); } catch (e) { }
+                }, 220);
+            }
+        }, 1600);
     }
 
     function refreshDotLook() {
@@ -538,11 +611,11 @@
         gestureEnabled = siteAllowed();
         if (cfg.dot) {
             if (ensureHost()) {
-                dot.style.display = 'flex';
+                showDot();
                 refreshDotLook();
             }
-        } else if (dot) {
-            dot.style.display = 'none';
+        } else {
+            hideDot();
         }
     }
 
